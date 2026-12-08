@@ -1,22 +1,72 @@
-"""
-URL configuration for config project.
+"""URL configuration for the healthcare backend project."""
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
 from django.contrib import admin
-from django.urls import path
+from django.db import DatabaseError, connections
+from django.urls import include, path
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularRedocView,
+    SpectacularSwaggerView,
+)
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+
+class HealthCheckView(APIView):
+    """Public health check endpoint verifying application and database connectivity."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = []
+
+    @extend_schema(
+        tags=["Health"],
+        summary="Health check",
+        description="Returns service health and database connectivity status.",
+        responses={
+            status.HTTP_200_OK: OpenApiResponse(description="Service and database are healthy."),
+            status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
+                description="Database unreachable."
+            ),
+        },
+    )
+    def get(self, request) -> Response:
+        try:
+            with connections["default"].cursor() as cursor:
+                cursor.execute("SELECT 1")
+            return Response({"status": "ok", "database": "ok"}, status=status.HTTP_200_OK)
+        except DatabaseError:
+            return Response(
+                {"status": "degraded", "database": "unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path("admin/", admin.site.urls),
+    path("api/health/", HealthCheckView.as_view(), name="health-check"),
+    path("api/auth/", include("apps.accounts.urls")),
+    path("api/patients/", include("apps.patients.urls")),
+    path("api/doctors/", include("apps.doctors.urls")),
+    path("api/mappings/", include("apps.mappings.urls")),
+    path(
+        "api/schema/",
+        SpectacularAPIView.as_view(permission_classes=[AllowAny]),
+        name="schema",
+    ),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema", permission_classes=[AllowAny]),
+        name="swagger-ui",
+    ),
+    path(
+        "api/redoc/",
+        SpectacularRedocView.as_view(url_name="schema", permission_classes=[AllowAny]),
+        name="redoc",
+    ),
 ]
+
+handler404 = "common.exceptions.custom_page_not_found_view"
+handler500 = "common.exceptions.custom_server_error_view"

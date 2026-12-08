@@ -1,35 +1,37 @@
 from django.contrib.auth.base_user import BaseUserManager
 
+
 class UserManager(BaseUserManager):
-    def create_user(self,email,password=None,**extra_fields):
-        if not eamil:
-            raise ValueError("Email is required")
+    """Custom manager for email-authenticated User model."""
 
-        eamil= self.normalize_email(email).lower()
+    use_in_migrations = True
 
-        user = self.model(
-            email=email,
-            **extra_fields
-        )
+    def create_user(self, email: str, password: str | None = None, **extra_fields):
+        """Create and persist a regular user identified by a normalized email address."""
+        if not email or not isinstance(email, str) or not email.strip():
+            raise ValueError("Email address is required.")
 
+        normalized_email = self.normalize_email(email).strip().lower()
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        extra_fields.setdefault("is_active", True)
+
+        user = self.model(email=normalized_email, **extra_fields)
         user.set_password(password)
-        user.save(using=self.__db)
-
+        user.save(using=self._db)
         return user
 
-    def create_superuser(self,email,password=None,**extra_fields):
-        extra_fields.setdefault("is_staff",True)
-        extra_fields.setdefault("is_superuser",True)
-        extra_fields.setdefault("is_active",True)
+    def create_superuser(self, email: str, password: str | None = None, **extra_fields):
+        """Create and persist a superuser with required administrative flags."""
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        extra_fields.setdefault("is_active", True)
 
         if extra_fields.get("is_staff") is not True:
-            raise ValueError("Superuser must have is_staff=True")
-
+            raise ValueError("Superuser must have is_staff=True.")
         if extra_fields.get("is_superuser") is not True:
-            raise ValueError("Superuser must have is_superuser=True")
+            raise ValueError("Superuser must have is_superuser=True.")
+        if not password:
+            raise ValueError("Superuser must have a password.")
 
-        return self.create_user(
-            email,
-            password,
-            **extra_fields
-        )
+        return self.create_user(email=email, password=password, **extra_fields)

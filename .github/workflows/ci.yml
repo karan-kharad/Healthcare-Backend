@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: healthcare_db
+          POSTGRES_USER: healthcare_user
+          POSTGRES_PASSWORD: ci_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U healthcare_user -d healthcare_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SECRET_KEY: ci-only-secret-key-for-automated-testing-pipeline-minimum-length
+      DEBUG: "False"
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      DB_NAME: healthcare_db
+      DB_USER: healthcare_user
+      DB_PASSWORD: ci_postgres_password
+      DB_HOST: localhost
+      DB_PORT: "5432"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff
+
+      - name: Run Ruff lint check
+        run: ruff check .
+
+      - name: Run Ruff formatting check
+        run: ruff format --check .
+
+      - name: Run Django system checks
+        run: python manage.py check
+
+      - name: Check for missing database migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Validate OpenAPI schema
+        run: python manage.py spectacular --validate --file /tmp/schema.yaml
+
+      - name: Apply database migrations
+        run: python manage.py migrate --noinput
+
+      - name: Execute automated test suite
+        run: pytest -v
