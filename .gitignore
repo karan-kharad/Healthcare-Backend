@@ -13,5 +13,3 @@ staticfiles/
 .idea/
 .vscode/
 *.log
-
-*.log

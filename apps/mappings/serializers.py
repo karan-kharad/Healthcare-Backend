@@ -7,6 +7,16 @@ from apps.mappings.models import PatientDoctorMapping
 from apps.patients.models import Patient
 
 
+class OwnedPatientPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    """Restrict writable patient references strictly to records owned by the request user."""
+
+    def get_queryset(self):
+        request = self.context.get("request")
+        if request is None or not request.user or not request.user.is_authenticated:
+            return Patient.objects.none()
+        return Patient.objects.select_related("created_by").filter(created_by=request.user)
+
+
 class MappingPatientSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
@@ -30,9 +40,7 @@ class MappingDoctorSummarySerializer(serializers.ModelSerializer):
 class PatientDoctorMappingSerializer(serializers.ModelSerializer):
     """Serializer for creating and listing patient-doctor assignments."""
 
-    patient = serializers.PrimaryKeyRelatedField(
-        queryset=Patient.objects.select_related("created_by").all()
-    )
+    patient = OwnedPatientPrimaryKeyRelatedField()
     doctor = serializers.PrimaryKeyRelatedField(queryset=Doctor.objects.all())
     patient_details = MappingPatientSummarySerializer(source="patient", read_only=True)
     doctor_details = MappingDoctorSummarySerializer(source="doctor", read_only=True)

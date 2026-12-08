@@ -1,8 +1,7 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from apps.patients.models import Patient
-from common.validators import validate_phone_number
+from common.validators import validate_date_of_birth, validate_phone_number
 
 
 class NormalizedChoiceField(serializers.ChoiceField):
@@ -36,27 +35,8 @@ class PatientSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "created_by", "created_at", "updated_at")
 
-    def validate_name(self, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise serializers.ValidationError("Patient name cannot be blank.")
-        return cleaned
-
-    def validate_address(self, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise serializers.ValidationError("Address cannot be blank.")
-        return cleaned
-
     def validate_phone(self, value: str) -> str:
         return validate_phone_number(value)
 
     def validate_date_of_birth(self, value):
-        today = timezone.localdate()
-        if value > today:
-            raise serializers.ValidationError("Date of birth cannot be in the future.")
-        if value.year < today.year - 150:
-            raise serializers.ValidationError(
-                "Date of birth is outside a realistic human age range."
-            )
-        return value
+        return validate_date_of_birth(value)

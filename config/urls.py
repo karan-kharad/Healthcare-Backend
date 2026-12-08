@@ -9,10 +9,17 @@ from drf_spectacular.views import (
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+
+class HealthCheckResponseSerializer(serializers.Serializer):
+    """OpenAPI schema for service health status."""
+
+    status = serializers.CharField()
+    database = serializers.CharField()
 
 
 class HealthCheckView(APIView):
@@ -26,9 +33,10 @@ class HealthCheckView(APIView):
         summary="Health check",
         description="Returns service health and database connectivity status.",
         responses={
-            status.HTTP_200_OK: OpenApiResponse(description="Service and database are healthy."),
+            status.HTTP_200_OK: HealthCheckResponseSerializer,
             status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
-                description="Database unreachable."
+                response=HealthCheckResponseSerializer,
+                description="Database unreachable.",
             ),
         },
     )

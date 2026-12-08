@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 from django.db import IntegrityError
@@ -7,6 +8,7 @@ from rest_framework import status
 
 from apps.doctors.models import Doctor
 from apps.mappings.models import PatientDoctorMapping
+from apps.mappings.serializers import OwnedPatientPrimaryKeyRelatedField
 from apps.patients.models import Patient
 
 
@@ -128,6 +130,31 @@ class TestPatientDoctorMappingAPIs:
         with pytest.raises(IntegrityError):
             PatientDoctorMapping.objects.create(patient=patient_one, doctor=doctor_one)
 
+    def test_concurrent_duplicate_mapping_integrity_error_handled_and_rolled_back(
+        self, auth_client_one, patient_one, doctor_one
+    ):
+        url = reverse("mappings:mapping-list-create")
+
+        class FakePGError(Exception):
+            sqlstate = "23505"
+
+        db_exc = IntegrityError("unique_patient_doctor_mapping")
+        db_exc.__cause__ = FakePGError()
+
+        with patch.object(PatientDoctorMapping.objects, "create", side_effect=db_exc):
+            response = auth_client_one.post(
+                url,
+                {"patient": patient_one.id, "doctor": doctor_one.id},
+                format="json",
+            )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["success"] is False
+        assert response.data["error"] == "Duplicate resource conflict."
+        assert (
+            PatientDoctorMapping.objects.filter(patient=patient_one, doctor=doctor_one).count() == 0
+        )
+
     def test_reject_invalid_patient_or_doctor_ids(self, auth_client_one, patient_one, doctor_one):
         url = reverse("mappings:mapping-list-create")
 
@@ -147,6 +174,7 @@ class TestPatientDoctorMappingAPIs:
         self, auth_client_one, patient_one, doctor_one
     ):
         mapping = PatientDoctorMapping.objects.create(patient=patient_one, doctor=doctor_one)
+        assert "Patient #" in str(mapping)
         detail_url = reverse("mappings:mapping-detail", kwargs={"id": mapping.id})
 
         put_resp = auth_client_one.put(detail_url, {}, format="json")
@@ -156,22 +184,41 @@ class TestPatientDoctorMappingAPIs:
         assert del_resp.status_code == status.HTTP_204_NO_CONTENT
         assert not PatientDoctorMapping.objects.filter(pk=mapping.id).exists()
 
-    def test_prevent_access_and_assignment_for_another_users_patient(
+    def test_prevent_access_and_consistent_error_for_inaccessible_patient(
         self, auth_client_one, auth_client_two, patient_one, patient_two, doctor_one
     ):
         mapping_one = PatientDoctorMapping.objects.create(patient=patient_one, doctor=doctor_one)
         PatientDoctorMapping.objects.create(patient=patient_two, doctor=doctor_one)
 
-        # User two cannot assign doctor to user one's patient
-        assign_resp = auth_client_two.post(
-            reverse("mappings:mapping-list-create"),
+        list_create_url = reverse("mappings:mapping-list-create")
+
+        # User two cannot assign doctor to user one's patient, and receives the exact same
+        # 400 validation shape as a nonexistent patient ID to prevent existence probing.
+        unowned_resp = auth_client_two.post(
+            list_create_url,
             {"patient": patient_one.id, "doctor": doctor_one.id},
             format="json",
         )
-        assert assign_resp.status_code == status.HTTP_403_FORBIDDEN
+        nonexistent_resp = auth_client_two.post(
+            list_create_url,
+            {"patient": 999999, "doctor": doctor_one.id},
+            format="json",
+        )
+        assert unowned_resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert nonexistent_resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert set(unowned_resp.data.keys()) == set(nonexistent_resp.data.keys())
+        assert "patient" in unowned_resp.data["details"]
+        assert "patient" in nonexistent_resp.data["details"]
+        assert unowned_resp.data["error"] == nonexistent_resp.data["error"]
+        assert "does not exist" in str(unowned_resp.data["details"]["patient"][0])
+        assert "does not exist" in str(nonexistent_resp.data["details"]["patient"][0])
+
+        # Unauthenticated field lookup returns empty queryset
+        field = OwnedPatientPrimaryKeyRelatedField()
+        assert field.get_queryset().count() == 0
 
         # User two listing only sees their own mapping
-        list_resp = auth_client_two.get(reverse("mappings:mapping-list-create"))
+        list_resp = auth_client_two.get(list_create_url)
         assert list_resp.status_code == status.HTTP_200_OK
         assert list_resp.data["count"] == 1
         assert list_resp.data["results"][0]["patient"] == patient_two.id

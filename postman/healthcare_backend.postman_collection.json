@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "a6d3c742-9c2f-4b9b-8d5c-1f2a3b4c5d6e",
     "name": "Healthcare Backend API",
-    "description": "Postman collection for the Django, DRF, SimpleJWT, and PostgreSQL Healthcare Backend API.",
+    "description": "End-to-end Postman collection for the Healthcare Backend API with token capture, resource ID capture, positive/negative test scenarios, and automated assertions.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -21,10 +21,26 @@
       "item": [
         {
           "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Database is healthy', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('ok');",
+                  "    pm.expect(data.database).to.eql('ok');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
+            "auth": { "type": "noauth" },
             "method": "GET",
             "header": [],
             "url": {
@@ -36,10 +52,21 @@
         },
         {
           "name": "OpenAPI Schema",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
+            "auth": { "type": "noauth" },
             "method": "GET",
             "header": [],
             "url": {
@@ -56,20 +83,41 @@
       "item": [
         {
           "name": "Register User",
-          "request": {
-            "auth": {
-              "type": "noauth"
-            },
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const unique = Date.now() + '_' + Math.floor(Math.random() * 10000);",
+                  "pm.environment.set('test_email', 'demo.user.' + unique + '@example.com');",
+                  "pm.environment.set('test_password', 'SecurePassword@123');"
+                ],
+                "type": "text/javascript"
               }
-            ],
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Password is not exposed in response', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.not.have.property('password');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"John Smith\",\n  \"email\": \"john@example.com\",\n  \"password\": \"SecurePassword@123\"\n}"
+              "raw": "{\n  \"name\": \"John Smith\",\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/auth/register/",
@@ -85,30 +133,28 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 200) {",
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Access and refresh tokens returned', function () {",
                   "    const data = pm.response.json();",
-                  "    if (data.access) { pm.environment.set('access_token', data.access); }",
-                  "    if (data.refresh) { pm.environment.set('refresh_token', data.refresh); }",
-                  "}"
+                  "    pm.expect(data).to.have.property('access');",
+                  "    pm.expect(data).to.have.property('refresh');",
+                  "    pm.environment.set('access_token', data.access);",
+                  "    pm.environment.set('refresh_token', data.refresh);",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
+            "auth": { "type": "noauth" },
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"john@example.com\",\n  \"password\": \"SecurePassword@123\"\n}"
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/auth/login/",
@@ -124,26 +170,23 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 200) {",
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('New access token returned', function () {",
                   "    const data = pm.response.json();",
-                  "    if (data.access) { pm.environment.set('access_token', data.access); }",
-                  "}"
+                  "    pm.expect(data).to.have.property('access');",
+                  "    pm.environment.set('access_token', data.access);",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
-            "auth": {
-              "type": "noauth"
-            },
+            "auth": { "type": "noauth" },
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"refresh\": \"{{refresh_token}}\"\n}"
@@ -167,10 +210,11 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 201) {",
-                  "    const data = pm.response.json();",
-                  "    if (data.id) { pm.environment.set('patient_id', String(data.id)); }",
-                  "}"
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.environment.set('patient_id', String(body.id)); }"
                 ],
                 "type": "text/javascript"
               }
@@ -178,15 +222,10 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Alice Doe\",\n  \"date_of_birth\": \"1992-05-14\",\n  \"gender\": \"female\",\n  \"phone\": \"+1-555-234-5678\",\n  \"address\": \"123 Wellness Ave, Boston, MA\",\n  \"medical_history\": \"No known drug allergies\"\n}"
+              "raw": "{\n  \"name\": \"Alice Example\",\n  \"date_of_birth\": \"1992-05-14\",\n  \"gender\": \"female\",\n  \"phone\": \"+1-555-234-5678\",\n  \"address\": \"123 Wellness Ave, Sample City\",\n  \"medical_history\": \"Synthetic test note\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/patients/",
@@ -197,6 +236,24 @@
         },
         {
           "name": "List Owned Patients",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response is paginated', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('count');",
+                  "    pm.expect(data).to.have.property('results');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -205,20 +262,27 @@
               "host": ["{{base_url}}"],
               "path": ["api", "patients", ""],
               "query": [
-                {
-                  "key": "page",
-                  "value": "1"
-                },
-                {
-                  "key": "page_size",
-                  "value": "10"
-                }
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "10" }
               ]
             }
           }
         },
         {
           "name": "Retrieve Patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -231,17 +295,25 @@
         },
         {
           "name": "Update Patient (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Alice Doe\",\n  \"date_of_birth\": \"1992-05-14\",\n  \"gender\": \"female\",\n  \"phone\": \"+1-555-234-9999\",\n  \"address\": \"456 Care Blvd, Boston, MA\",\n  \"medical_history\": \"Mild seasonal allergies\"\n}"
+              "raw": "{\n  \"name\": \"Alice Example\",\n  \"date_of_birth\": \"1992-05-14\",\n  \"gender\": \"female\",\n  \"phone\": \"+1-555-234-9999\",\n  \"address\": \"456 Care Blvd, Sample City\",\n  \"medical_history\": \"Updated synthetic note\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/patients/{{patient_id}}/",
@@ -252,30 +324,26 @@
         },
         {
           "name": "Partially Update Patient (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"medical_history\": \"Updated asthma note\"\n}"
+              "raw": "{\n  \"medical_history\": \"Patched synthetic note\"\n}"
             },
-            "url": {
-              "raw": "{{base_url}}/api/patients/{{patient_id}}/",
-              "host": ["{{base_url}}"],
-              "path": ["api", "patients", "{{patient_id}}", ""]
-            }
-          }
-        },
-        {
-          "name": "Delete Patient",
-          "request": {
-            "method": "DELETE",
-            "header": [],
             "url": {
               "raw": "{{base_url}}/api/patients/{{patient_id}}/",
               "host": ["{{base_url}}"],
@@ -292,13 +360,24 @@
           "name": "Create Doctor",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const unique = Date.now() + '_' + Math.floor(Math.random() * 10000);",
+                  "pm.environment.set('doctor_email', 'dr.lin.' + unique + '@example.org');"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 201) {",
-                  "    const data = pm.response.json();",
-                  "    if (data.id) { pm.environment.set('doctor_id', String(data.id)); }",
-                  "}"
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.environment.set('doctor_id', String(body.id)); }"
                 ],
                 "type": "text/javascript"
               }
@@ -306,15 +385,10 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Dr. Maya Lin\",\n  \"email\": \"maya.lin@hospital.org\",\n  \"phone\": \"+1-555-800-1234\",\n  \"specialization\": \"Cardiology\",\n  \"experience_years\": 12,\n  \"hospital\": \"Boston Heart Institute\"\n}"
+              "raw": "{\n  \"name\": \"Dr. Maya Lin\",\n  \"email\": \"{{doctor_email}}\",\n  \"phone\": \"+1-555-800-1234\",\n  \"specialization\": \"Cardiology\",\n  \"experience_years\": 12,\n  \"hospital\": \"Sample Heart Institute\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/doctors/",
@@ -325,38 +399,49 @@
         },
         {
           "name": "List & Filter Doctors",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/doctors/?page=1&page_size=10",
+              "raw": "{{base_url}}/api/doctors/?page=1&page_size=10&specialization=Cardiology",
               "host": ["{{base_url}}"],
               "path": ["api", "doctors", ""],
               "query": [
-                {
-                  "key": "page",
-                  "value": "1"
-                },
-                {
-                  "key": "page_size",
-                  "value": "10"
-                },
-                {
-                  "key": "specialization",
-                  "value": "Cardiology",
-                  "disabled": true
-                },
-                {
-                  "key": "search",
-                  "value": "Heart",
-                  "disabled": true
-                }
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "10" },
+                { "key": "specialization", "value": "Cardiology" }
               ]
             }
           }
         },
         {
           "name": "Retrieve Doctor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -369,17 +454,25 @@
         },
         {
           "name": "Update Doctor (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Dr. Maya Lin\",\n  \"email\": \"maya.lin@hospital.org\",\n  \"phone\": \"+1-555-800-9999\",\n  \"specialization\": \"Interventional Cardiology\",\n  \"experience_years\": 13,\n  \"hospital\": \"Boston Heart Institute\"\n}"
+              "raw": "{\n  \"name\": \"Dr. Maya Lin\",\n  \"email\": \"{{doctor_email}}\",\n  \"phone\": \"+1-555-800-9999\",\n  \"specialization\": \"Interventional Cardiology\",\n  \"experience_years\": 13,\n  \"hospital\": \"Sample Heart Institute\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/doctors/{{doctor_id}}/",
@@ -390,30 +483,26 @@
         },
         {
           "name": "Partially Update Doctor (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"experience_years\": 14\n}"
             },
-            "url": {
-              "raw": "{{base_url}}/api/doctors/{{doctor_id}}/",
-              "host": ["{{base_url}}"],
-              "path": ["api", "doctors", "{{doctor_id}}", ""]
-            }
-          }
-        },
-        {
-          "name": "Delete Doctor",
-          "request": {
-            "method": "DELETE",
-            "header": [],
             "url": {
               "raw": "{{base_url}}/api/doctors/{{doctor_id}}/",
               "host": ["{{base_url}}"],
@@ -433,10 +522,11 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 201) {",
-                  "    const data = pm.response.json();",
-                  "    if (data.id) { pm.environment.set('mapping_id', String(data.id)); }",
-                  "}"
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.environment.set('mapping_id', String(body.id)); }"
                 ],
                 "type": "text/javascript"
               }
@@ -444,12 +534,40 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient\": {{patient_id}},\n  \"doctor\": {{doctor_id}}\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/mappings/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "mappings", ""]
+            }
+          }
+        },
+        {
+          "name": "Duplicate Mapping Rejected (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Duplicate mapping returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Consistent error envelope', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.success).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
               }
-            ],
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"patient\": {{patient_id}},\n  \"doctor\": {{doctor_id}}\n}"
@@ -463,6 +581,19 @@
         },
         {
           "name": "List Authorized Mappings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -471,20 +602,31 @@
               "host": ["{{base_url}}"],
               "path": ["api", "mappings", ""],
               "query": [
-                {
-                  "key": "page",
-                  "value": "1"
-                },
-                {
-                  "key": "page_size",
-                  "value": "10"
-                }
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "10" }
               ]
             }
           }
         },
         {
           "name": "Get Doctors Assigned to Patient (Method-Specific)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns assigned doctor list', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.count).to.be.at.least(1);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -497,6 +639,19 @@
         },
         {
           "name": "Get Doctors Assigned to Patient (Explicit Path)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -509,6 +664,19 @@
         },
         {
           "name": "Remove Doctor Assignment (DELETE by Mapping ID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "DELETE",
             "header": [],
@@ -516,6 +684,294 @@
               "raw": "{{base_url}}/api/mappings/{{mapping_id}}/",
               "host": ["{{base_url}}"],
               "path": ["api", "mappings", "{{mapping_id}}", ""]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Error & Security Scenarios",
+      "item": [
+        {
+          "name": "Register - Duplicate Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Duplicate registration returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"John Smith\",\n  \"email\": \"{{test_email}}\",\n  \"password\": \"{{test_password}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register", ""]
+            }
+          }
+        },
+        {
+          "name": "Register - Weak Password (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Weak password returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Weak User\",\n  \"email\": \"weak.user@example.com\",\n  \"password\": \"12345\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register", ""]
+            }
+          }
+        },
+        {
+          "name": "Login - Invalid Credentials (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid credentials return 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"WrongPassword@999\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login", ""]
+            }
+          }
+        },
+        {
+          "name": "Patients - Unauthenticated Access (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unauthenticated access returns 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/patients/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "patients", ""]
+            }
+          }
+        },
+        {
+          "name": "Patients - Future Date of Birth (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Future date of birth returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Future Patient\",\n  \"date_of_birth\": \"2099-01-01\",\n  \"gender\": \"other\",\n  \"phone\": \"+1-555-234-5678\",\n  \"address\": \"100 Test St\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/patients/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "patients", ""]
+            }
+          }
+        },
+        {
+          "name": "Doctors - Negative Experience Years (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Negative experience years returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dr. Invalid\",\n  \"email\": \"dr.invalid@example.org\",\n  \"phone\": \"+1-555-800-0000\",\n  \"specialization\": \"Neurology\",\n  \"experience_years\": -3,\n  \"hospital\": \"Sample Hospital\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/doctors/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "doctors", ""]
+            }
+          }
+        },
+        {
+          "name": "Mappings - Nonexistent Patient Reference (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Nonexistent or inaccessible patient returns 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient\": 999999,\n  \"doctor\": {{doctor_id}}\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/mappings/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "mappings", ""]
+            }
+          }
+        },
+        {
+          "name": "Patients - Nonexistent Record (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Nonexistent patient returns 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/patients/999999/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "patients", "999999", ""]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cleanup",
+      "item": [
+        {
+          "name": "Delete Patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/patients/{{patient_id}}/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "patients", "{{patient_id}}", ""]
+            }
+          }
+        },
+        {
+          "name": "Delete Doctor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/doctors/{{doctor_id}}/",
+              "host": ["{{base_url}}"],
+              "path": ["api", "doctors", "{{doctor_id}}", ""]
             }
           }
         }

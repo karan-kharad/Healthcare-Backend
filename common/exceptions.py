@@ -12,6 +12,25 @@ from rest_framework.views import exception_handler
 
 logger = logging.getLogger(__name__)
 
+PG_INTEGRITY_ERROR_MESSAGES = {
+    "23505": (
+        "Duplicate resource conflict.",
+        "A record with these unique details already exists.",
+    ),
+    "23503": (
+        "Invalid resource reference.",
+        "The referenced resource does not exist or cannot be linked.",
+    ),
+    "23502": (
+        "Missing required field.",
+        "A required value was missing when saving the record.",
+    ),
+    "23514": (
+        "Data constraint violation.",
+        "The submitted values violate a database check constraint.",
+    ),
+}
+
 
 def _normalize_error_payload(status_code: int, data: Any) -> dict[str, Any]:
     """Build a consistent error response without leaking internal details."""
@@ -39,10 +58,17 @@ def _normalize_error_payload(status_code: int, data: Any) -> dict[str, Any]:
     }
 
 
+def _request_summary(context: dict[str, Any]) -> str:
+    request = context.get("request")
+    if request is None:
+        return "unknown request"
+    return f"{getattr(request, 'method', '?')} {getattr(request, 'path', '?')}"
+
+
 def custom_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     """
     Global DRF exception handler ensuring consistent error envelopes and safe
-    handling of Django ValidationError, database IntegrityError, and 500 errors.
+    handling of Django ValidationError, classified IntegrityError, and 500 errors.
     """
     if isinstance(exc, DjangoValidationError):
         detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
@@ -55,23 +81,47 @@ def custom_exception_handler(exc: Exception, context: dict[str, Any]) -> Respons
         return response
 
     if isinstance(exc, IntegrityError):
-        logger.warning("Database integrity conflict handled safely.")
-        return Response(
-            {
-                "success": False,
-                "status_code": status.HTTP_400_BAD_REQUEST,
-                "error": "Database constraint violation or duplicate resource.",
-                "details": {
-                    "non_field_errors": [
-                        "The operation could not be completed because it conflicts "
-                        "with existing data."
-                    ]
+        cause = getattr(exc, "__cause__", None)
+        sqlstate = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+        if sqlstate in PG_INTEGRITY_ERROR_MESSAGES:
+            title, detail_msg = PG_INTEGRITY_ERROR_MESSAGES[sqlstate]
+            logger.warning(
+                "Handled PostgreSQL integrity constraint (%s) on %s.",
+                sqlstate,
+                _request_summary(context),
+            )
+            return Response(
+                {
+                    "success": False,
+                    "status_code": status.HTTP_400_BAD_REQUEST,
+                    "error": title,
+                    "details": {"non_field_errors": [detail_msg]},
                 },
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-    logger.error("Unhandled exception in API request: %s", exc.__class__.__name__)
+        logger.error(
+            "Unexpected IntegrityError (sqlstate=%s) on %s.",
+            sqlstate or "unknown",
+            _request_summary(context),
+        )
+        if not settings.DEBUG:
+            return Response(
+                {
+                    "success": False,
+                    "status_code": status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    "error": "An internal server error occurred.",
+                    "details": {},
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return None
+
+    logger.error(
+        "Unhandled %s on %s.",
+        exc.__class__.__name__,
+        _request_summary(context),
+    )
     if not settings.DEBUG:
         return Response(
             {

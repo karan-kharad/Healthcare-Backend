@@ -1,37 +1,39 @@
 # Healthcare Backend API
 
-A modular, security-focused healthcare backend built with Django, Django REST Framework, Simple JWT, and PostgreSQL. It supports email-based user registration and JWT authentication, user-isolated patient record management, shared doctor directory management with creator/admin write controls, and many-to-many patient-doctor assignments.
+[![CI](https://github.com/karan-kharad/Healthcare-Backend/actions/workflows/ci.yml/badge.svg)](https://github.com/karan-kharad/Healthcare-Backend/actions/workflows/ci.yml)
 
-> **Disclaimer:** This is an educational backend engineering project. It is not certified for HIPAA, GDPR, or any healthcare privacy regulation and must not be used to store or process real patient data without dedicated compliance, infrastructure, auditing, and security assessments.
+A modular, security-hardened healthcare backend built with Django, Django REST Framework, Simple JWT, and PostgreSQL. It supports email-based user registration and JWT authentication, user-isolated patient record management, shared doctor directory management with creator/admin write controls, and many-to-many patient-doctor assignments.
+
+> **Disclaimer:** This is an educational healthcare backend assignment. It is not certified for HIPAA, GDPR, or any healthcare privacy regulation and must not be used to store or process real medical records without dedicated compliance, infrastructure, auditing, and security assessments.
 
 ---
 
 ## Features
 
-- **Custom Email Authentication (`apps.accounts`)**: Custom `AbstractUser` with email as `USERNAME_FIELD`, normalized lowercase emails, PBKDF2 password hashing, Django password strength validators, and JWT access/refresh tokens (15-minute access lifetime, 7-day refresh lifetime).
-- **User-Isolated Patient Management (`apps.patients`)**: Full CRUD with queryset-level isolation (`created_by=request.user`), object-level `IsOwner` permissions, read-only ownership enforcement against spoofing, and validation for dates of birth, phone numbers, gender choices, and required text fields.
-- **Doctor Directory Management (`apps.doctors`)**: Full CRUD where any authenticated user can view/search/filter doctors (`?specialization=`, `?search=`, `?ordering=`) and create records, while updates/deletes are restricted to the creator or an administrator (`is_staff` / `is_superuser`).
-- **Patient-Doctor Mapping (`apps.mappings`)**: Many-to-many relationship enforced by a database-level `UniqueConstraint(fields=["patient", "doctor"])`, atomic transactions, ownership checks before duplicate checks (preventing existence probing), cascade deletes, and method-specific `/api/mappings/{id}/` handling (`GET` by `patient_id`, `DELETE` by `mapping_id`) plus `GET /api/mappings/patient/{patient_id}/`.
-- **Consistent Error Handling & Throttling (`common`)**: Standardized JSON error responses for `400`, `401`, `403`, `404`, `405`, `429`, and `500` without leaking internal exceptions, SQL details, or stack traces.
-- **OpenAPI & Postman**: Interactive Swagger UI (`/api/docs/`), ReDoc (`/api/redoc/`), OpenAPI 3 schema (`/api/schema/`), and ready-to-import Postman collection and environment in `postman/`.
-- **Docker & CI**: Production Gunicorn WSGI server in Docker with PostgreSQL 16 health checks and GitHub Actions CI running Ruff lint/format checks, Django checks, migration checks, OpenAPI validation, and PostgreSQL tests.
+- **Custom Email Authentication (`apps.accounts`)**: Custom `AbstractUser` using email as `USERNAME_FIELD`, normalized lowercase emails, PBKDF2 password hashing, Django password validators, `trim_whitespace=False` password preservation across registration and login, and JWT access/refresh tokens (15-minute access, 7-day refresh).
+- **User-Isolated Patient Management (`apps.patients`)**: Full CRUD with queryset-level isolation (`created_by=request.user`), object-level `IsOwner` permissions, read-only ownership enforcement against spoofing, search/pagination isolation, and validation for dates of birth, phone numbers, and gender choices.
+- **Doctor Directory Management (`apps.doctors`)**: Full CRUD where any authenticated user can list/search/filter doctors (`?specialization=`, `?search=`, `?ordering=`) and create records, while updates/deletes are restricted to the creator or an administrator (`is_staff` / `is_superuser`).
+- **Patient-Doctor Mapping (`apps.mappings`)**: Many-to-many relationship enforced by `UniqueConstraint(fields=["patient", "doctor"])`, atomic transactions, `OwnedPatientPrimaryKeyRelatedField` preventing patient ID existence probing (`400` on nonexistent or inaccessible patient IDs), cascade deletion, method-specific `/api/mappings/{id}/` handling (`GET` by `patient_id`, `DELETE` by `mapping_id`), and `GET /api/mappings/patient/{patient_id}/`.
+- **SQLSTATE-Aware Error Handling & Throttling (`common`)**: Standardized JSON error responses for `400`, `401`, `403`, `404`, `405`, `429`, and `500`, classifying PostgreSQL `23xxx` integrity errors cleanly without leaking internal SQL, credentials, or stack traces.
+- **OpenAPI & Postman**: Interactive Swagger UI (`/api/docs/`), ReDoc (`/api/redoc/`), OpenAPI 3 schema (`/api/schema/`), and an end-to-end Postman collection with positive/negative test cases and Newman assertions in `postman/`.
+- **Docker & CI**: Non-root production Gunicorn WSGI container, PostgreSQL 16 health checks, persistent storage, and GitHub Actions CI running Ruff lint/formatting, `pip-audit`, Django system/migration checks, OpenAPI validation, and PostgreSQL `pytest` with coverage.
 
 ---
 
 ## Technology Stack
 
-- **Language & Framework**: Python 3.12, Django 6.1, Django REST Framework 3.18
-- **Authentication**: `djangorestframework-simplejwt` 5.5
-- **Database**: PostgreSQL 16 (`psycopg` 3.3)
-- **Configuration**: `django-environ`
-- **API Documentation**: `drf-spectacular` (OpenAPI 3.0 / Swagger UI / ReDoc)
-- **Production WSGI & Static**: `gunicorn`, `whitenoise`
-- **Testing & Quality**: `pytest`, `pytest-django`, `ruff`
+- **Language & Framework**: Python 3.12, Django 6.1.4, Django REST Framework 3.18.3
+- **Authentication**: `djangorestframework-simplejwt` 5.5.1
+- **Database**: PostgreSQL 16 (`psycopg` 3.3.9)
+- **Configuration**: `django-environ` 0.14.0
+- **API Documentation**: `drf-spectacular` 0.30.0 (OpenAPI 3.0 / Swagger UI / ReDoc)
+- **Production WSGI & Static**: `gunicorn` 27.0.1, `whitenoise` 6.12.0
+- **Testing & Quality**: `pytest` 9.2.0, `pytest-django` 4.14.0, `pytest-cov` 7.1.0, `ruff` 0.17.5, `pip-audit`
 - **Containers & CI**: Docker, Docker Compose, GitHub Actions
 
 ---
 
-## System Architecture Diagram
+## Architecture Diagram
 
 ```mermaid
 flowchart TD
@@ -57,11 +59,11 @@ flowchart TD
     Mappings --> Postgres
 ```
 
-Additional authorization matrix details are available in [docs/architecture.md](docs/architecture.md).
+Additional authorization matrix details are available in [docs/architecture.md](docs/architecture.md). Audits and technical Q&A are in [docs/final-audit-report.md](docs/final-audit-report.md) and [docs/interview-preparation.md](docs/interview-preparation.md).
 
 ---
 
-## Database ER Diagram
+## Entity Relationship Diagram
 
 ```mermaid
 erDiagram
@@ -118,7 +120,7 @@ erDiagram
 
 ---
 
-## Project Structure
+## Repository Structure
 
 ```text
 healthcare-backend/
@@ -131,6 +133,7 @@ healthcare-backend/
 ├── apps/
 │   ├── accounts/
 │   │   ├── migrations/
+│   │   │   └── 0001_initial.py
 │   │   ├── admin.py
 │   │   ├── apps.py
 │   │   ├── managers.py
@@ -141,6 +144,7 @@ healthcare-backend/
 │   │   └── views.py
 │   ├── patients/
 │   │   ├── migrations/
+│   │   │   └── 0001_initial.py
 │   │   ├── admin.py
 │   │   ├── apps.py
 │   │   ├── models.py
@@ -150,6 +154,8 @@ healthcare-backend/
 │   │   └── views.py
 │   ├── doctors/
 │   │   ├── migrations/
+│   │   │   ├── 0001_initial.py
+│   │   │   └── 0002_remove_duplicate_specialization_index.py
 │   │   ├── admin.py
 │   │   ├── apps.py
 │   │   ├── models.py
@@ -159,6 +165,7 @@ healthcare-backend/
 │   │   └── views.py
 │   └── mappings/
 │       ├── migrations/
+│       │   └── 0001_initial.py
 │       ├── admin.py
 │       ├── apps.py
 │       ├── models.py
@@ -173,7 +180,9 @@ healthcare-backend/
 │   ├── permissions.py
 │   └── validators.py
 ├── docs/
-│   └── architecture.md
+│   ├── architecture.md
+│   ├── final-audit-report.md
+│   └── interview-preparation.md
 ├── postman/
 │   ├── healthcare_backend.postman_collection.json
 │   └── healthcare_backend.postman_environment.json
@@ -194,7 +203,7 @@ healthcare-backend/
 
 ---
 
-## Local Installation & PostgreSQL Setup
+## Local Installation & PostgreSQL Configuration
 
 ### 1. Create and Activate Virtual Environment
 
@@ -205,210 +214,126 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment Variables
+### 2. Environment Variables
 
-Copy `.env.example` to `.env` and set strong values:
+Copy `.env.example` to `.env` and populate strong, non-placeholder values:
 
 ```bash
 cp .env.example .env
-```
-
-Generate a cryptographically strong `SECRET_KEY` (at least 50 characters):
-
-```bash
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
-Key `.env` variables:
-
 | Variable | Description | Example / Default |
 |---|---|---|
-| `SECRET_KEY` | Django cryptographic secret key | `<random-50+-char-string>` |
+| `SECRET_KEY` | Django cryptographic key (>= 32 bytes required in production) | `<random-50+-char-string>` |
 | `DEBUG` | Enable debug mode (`False` in production) | `False` |
-| `ALLOWED_HOSTS` | Comma-separated allowed hostnames | `localhost,127.0.0.1` |
+| `ALLOWED_HOSTS` | Comma-separated hostnames (wildcard `*` blocked in production) | `localhost,127.0.0.1` |
+| `TRUST_PROXY_SSL_HEADER` | Enable `X-Forwarded-Proto` header trust only behind a trusted proxy | `False` |
 | `DB_NAME` | PostgreSQL database name | `healthcare_db` |
 | `DB_USER` | PostgreSQL role name | `healthcare_user` |
-| `DB_PASSWORD` | PostgreSQL role password | `<strong-password>` |
-| `DB_HOST` | PostgreSQL hostname | `localhost` |
+| `DB_PASSWORD` | PostgreSQL password (placeholders rejected in production) | `<strong-password>` |
+| `DB_HOST` | PostgreSQL host | `localhost` |
 | `DB_PORT` | PostgreSQL port | `5432` |
 
-### 3. Provision Local PostgreSQL Database
+> **Production Startup Guard:** When `DEBUG=False`, `config/settings.py` blocks startup (`ImproperlyConfigured`) if `SECRET_KEY` is shorter than 32 bytes or matches placeholder strings, if `DB_PASSWORD` is empty/placeholder, or if `*` appears in `ALLOWED_HOSTS`.
+
+### 3. Provision Local PostgreSQL
 
 ```sql
-CREATE USER healthcare_user WITH PASSWORD 'your_secure_password';
+CREATE USER healthcare_user WITH PASSWORD 'your_strong_password';
 CREATE DATABASE healthcare_db OWNER healthcare_user;
-ALTER USER healthcare_user CREATEDB; -- needed to run Django/pytest test databases
+ALTER USER healthcare_user CREATEDB; -- required for Django/pytest test database creation
 ```
 
-### 4. Apply Database Migrations
+### 4. Apply Migrations & Run
 
 ```bash
 python manage.py check
-python manage.py migrate
-```
-
-### 5. Run the Server
-
-For local development:
-
-```bash
+python manage.py migrate --noinput
 python manage.py runserver
 ```
 
-For production-like WSGI serving (with TLS handled by a reverse proxy in front of Gunicorn):
+For production-like WSGI serving behind TLS:
 
 ```bash
-gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
+gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --no-control-socket
 ```
 
 ---
 
-## Docker Setup
+## Docker Installation
 
-The `compose.yaml` defines:
-- `db`: `postgres:16-alpine` with a persistent `postgres_data` volume and `pg_isready` health check. (Published to `127.0.0.1:${DB_EXTERNAL_PORT:-5433}:5432` to avoid colliding with a host PostgreSQL instance on `5432`, while `web` communicates internally over `db:5432`.)
-- `web`: Production `gunicorn` WSGI server built from `Dockerfile`, waiting for `db` health check, running `python manage.py migrate --noinput`, and serving on `http://localhost:8000`.
+`compose.yaml` requires `SECRET_KEY` and `DB_PASSWORD` from `.env` or environment variables (no hardcoded fallback secrets are embedded):
 
-### Build and Start
+- `db`: `postgres:16-alpine` with persistent `postgres_data` volume, `pg_isready` health check, and loopback-only host binding `127.0.0.1:${DB_EXTERNAL_PORT:-5433}:5432` (preventing public PostgreSQL exposure while `web` communicates internally via `db:5432`).
+- `web`: Non-root `appuser` Gunicorn WSGI container running `python manage.py migrate --noinput` on startup, exposing `8000:8000`, and verified via `/api/health/` health check.
+
+### Build, Start & Verify
 
 ```bash
-docker compose up --build
+cp .env.example .env
+# Populate SECRET_KEY, DB_PASSWORD, and set DEBUG=True for local HTTP testing (or SECURE_SSL_REDIRECT=False)
+docker compose up --build -d
+docker compose ps
+curl -f http://localhost:8000/api/health/
 ```
 
-### Run Migrations & Commands in Docker
+### Run Commands Inside Container
 
 ```bash
-docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
-docker compose exec web pytest -v
+docker compose exec web pytest -v --cov=apps --cov=common --cov-report=term-missing
 ```
 
-### Stop Services
+### Stop Services (Preserving Database Volume)
 
 ```bash
-docker compose down        # Keep database volume
-docker compose down -v     # Remove database volume as well
+docker compose down
 ```
 
 ---
 
-## Authentication Instructions
+## API Documentation
 
-1. **Register** via `POST /api/auth/register/`:
-   ```json
-   {
-     "name": "John Smith",
-     "email": "john@example.com",
-     "password": "SecurePassword@123"
-   }
-   ```
-2. **Login** via `POST /api/auth/login/`:
-   ```json
-   {
-     "email": "john@example.com",
-     "password": "SecurePassword@123"
-   }
-   ```
-   Response:
-   ```json
-   {
-     "access": "<jwt-access-token>",
-     "refresh": "<jwt-refresh-token>"
-   }
-   ```
-3. **Authenticate Protected Requests**:
-   Include the HTTP header:
-   ```text
-   Authorization: Bearer <jwt-access-token>
-   ```
-4. **Refresh Access Token** via `POST /api/auth/token/refresh/`:
-   ```json
-   {
-     "refresh": "<jwt-refresh-token>"
-   }
-   ```
+### Interactive OpenAPI Docs
 
----
-
-## API Endpoint Documentation
-
-### Interactive Documentation
-
-- **Swagger UI**: `GET /api/docs/` (includes Bearer JWT **Authorize** support)
+- **Swagger UI**: `GET /api/docs/` (supports Bearer JWT **Authorize**)
 - **ReDoc**: `GET /api/redoc/`
 - **OpenAPI 3 Schema**: `GET /api/schema/`
-- **Health Check**: `GET /api/health/`
+- **Health Check**: `GET /api/health/` (`200` when PostgreSQL is reachable, `503` otherwise)
 
-### Postman Collection
+### Authentication Flow
 
-Import both files from `postman/`:
-- [healthcare_backend.postman_collection.json](postman/healthcare_backend.postman_collection.json)
-- [healthcare_backend.postman_environment.json](postman/healthcare_backend.postman_environment.json)
-
-The **Login** and **Refresh Access Token** requests include Postman test scripts that automatically populate `access_token` and `refresh_token` in the environment.
+1. **Register**: `POST /api/auth/register/` with `{"name": "John Smith", "email": "john@example.com", "password": "SecurePassword@123"}`.
+2. **Login**: `POST /api/auth/login/` -> returns `{"access": "...", "refresh": "..."}`.
+3. **Authorize Requests**: Send header `Authorization: Bearer <access_token>`.
+4. **Refresh**: `POST /api/auth/token/refresh/` with `{"refresh": "<refresh_token>"}` -> returns `{"access": "..."}`.
 
 ### Endpoints Summary
 
-#### Authentication (Public, Throttled)
+| Domain | Method | Endpoint | Access / Notes | Status Codes |
+|---|---|---|---|---|
+| Auth | `POST` | `/api/auth/register/` | Public, auth-throttled (`60/min`) | `201`, `400`, `429` |
+| Auth | `POST` | `/api/auth/login/` | Public, auth-throttled (`60/min`) | `200`, `400`, `401`, `429` |
+| Auth | `POST` | `/api/auth/token/refresh/` | Public, auth-throttled (`60/min`) | `200`, `400`, `401`, `429` |
+| Patients | `POST` | `/api/patients/` | Authenticated; `created_by` auto-assigned | `201`, `400`, `401` |
+| Patients | `GET` | `/api/patients/` | Authenticated; paginated (`?page=`, `?page_size=`, `?search=`, `?ordering=`), owner-only | `200`, `401` |
+| Patients | `GET/PUT/PATCH/DELETE` | `/api/patients/{id}/` | Authenticated; owner-only (`404` otherwise) | `200`/`204`, `400`, `401`, `404` |
+| Doctors | `POST` | `/api/doctors/` | Authenticated; `created_by` auto-assigned | `201`, `400`, `401` |
+| Doctors | `GET` | `/api/doctors/` | Authenticated; paginated, `?specialization=`, `?search=`, `?ordering=` | `200`, `401` |
+| Doctors | `GET` | `/api/doctors/{id}/` | Authenticated read access | `200`, `401`, `404` |
+| Doctors | `PUT/PATCH/DELETE` | `/api/doctors/{id}/` | Creator or administrator (`is_staff`/`is_superuser`) only | `200`/`204`, `400`, `401`, `403`, `404` |
+| Mappings | `POST` | `/api/mappings/` | Authenticated; `patient` field restricted to owned patients (`400` if nonexistent or unowned) | `201`, `400`, `401` |
+| Mappings | `GET` | `/api/mappings/` | Authenticated; paginated mappings for owned patients | `200`, `401` |
+| Mappings | `GET` | `/api/mappings/{patient_id}/` | Method-specific: `GET` treats `{id}` as `patient_id` (`404` if unowned/missing) | `200`, `401`, `404` |
+| Mappings | `GET` | `/api/mappings/patient/{patient_id}/` | Explicit patient-doctor retrieval endpoint (`404` if unowned/missing) | `200`, `401`, `404` |
+| Mappings | `DELETE` | `/api/mappings/{mapping_id}/` | Method-specific: `DELETE` treats `{id}` as `mapping_id` (`404` if unowned/missing) | `204`, `401`, `404` |
 
-| Method | Endpoint | Description | Status Codes |
-|---|---|---|---|
-| `POST` | `/api/auth/register/` | Register new user | `201`, `400`, `429` |
-| `POST` | `/api/auth/login/` | Obtain JWT access & refresh tokens | `200`, `400`, `401`, `429` |
-| `POST` | `/api/auth/token/refresh/` | Refresh access token | `200`, `400`, `401`, `429` |
+### Pagination & Error Format
 
-#### Patients (Authenticated, Owner-Isolated)
+Collection endpoints return `{"count": <int>, "next": <url|null>, "previous": <url|null>, "results": [...]}` (`page_size=10`, max `100`).
 
-| Method | Endpoint | Description | Status Codes |
-|---|---|---|---|
-| `POST` | `/api/patients/` | Create patient (`created_by` auto-assigned) | `201`, `400`, `401` |
-| `GET` | `/api/patients/` | List authenticated user's patients (paginated) | `200`, `401` |
-| `GET` | `/api/patients/{id}/` | Retrieve owned patient | `200`, `401`, `404` |
-| `PUT` | `/api/patients/{id}/` | Fully update owned patient | `200`, `400`, `401`, `404` |
-| `PATCH` | `/api/patients/{id}/` | Partially update owned patient | `200`, `400`, `401`, `404` |
-| `DELETE` | `/api/patients/{id}/` | Delete owned patient | `204`, `401`, `404` |
-
-#### Doctors (Authenticated Read/Create, Creator/Admin Update/Delete)
-
-| Method | Endpoint | Description | Status Codes |
-|---|---|---|---|
-| `POST` | `/api/doctors/` | Create doctor (`created_by` auto-assigned) | `201`, `400`, `401` |
-| `GET` | `/api/doctors/` | List doctors (`?specialization=`, `?search=`, `?ordering=`) | `200`, `401` |
-| `GET` | `/api/doctors/{id}/` | Retrieve doctor details | `200`, `401`, `404` |
-| `PUT` | `/api/doctors/{id}/` | Update doctor (creator or admin only) | `200`, `400`, `401`, `403`, `404` |
-| `PATCH` | `/api/doctors/{id}/` | Partially update doctor (creator or admin only) | `200`, `400`, `401`, `403`, `404` |
-| `DELETE` | `/api/doctors/{id}/` | Delete doctor (creator or admin only) | `204`, `401`, `403`, `404` |
-
-#### Patient-Doctor Mappings (Authenticated, Patient-Owner Isolated)
-
-| Method | Endpoint | Description | Status Codes |
-|---|---|---|---|
-| `POST` | `/api/mappings/` | Assign doctor to owned patient (`{"patient": 1, "doctor": 3}`) | `201`, `400`, `401`, `403` |
-| `GET` | `/api/mappings/` | List mappings for owned patients (paginated) | `200`, `401` |
-| `GET` | `/api/mappings/{patient_id}/` | Retrieve doctors assigned to owned patient | `200`, `401`, `404` |
-| `GET` | `/api/mappings/patient/{patient_id}/` | Explicit endpoint to retrieve doctors assigned to owned patient | `200`, `401`, `404` |
-| `DELETE` | `/api/mappings/{id}/` | Remove assignment by `mapping_id` | `204`, `401`, `404` |
-
-> **Note on `/api/mappings/{id}/`:** Per the API specification, `GET /api/mappings/{id}/` interprets `{id}` as `patient_id` and returns all doctors assigned to that patient, whereas `DELETE /api/mappings/{id}/` interprets `{id}` as `mapping_id` and removes that specific mapping record. Unsupported methods (`PUT`, `PATCH`, `POST`) return `405 Method Not Allowed`.
-
-### Pagination Response Format
-
-Collection endpoints (`GET /api/patients/`, `GET /api/doctors/`, `GET /api/mappings/`) return:
-
-```json
-{
-  "count": 25,
-  "next": "http://localhost:8000/api/patients/?page=2",
-  "previous": null,
-  "results": []
-}
-```
-
-Query parameters: `page` (default `1`) and `page_size` (default `10`, maximum `100`).
-
-### Error Response Format
-
-All API error responses return a consistent JSON structure without stack traces or internal DB details:
+Errors return a consistent envelope without stack traces or internal SQL details:
 
 ```json
 {
@@ -416,30 +341,38 @@ All API error responses return a consistent JSON structure without stack traces 
   "status_code": 400,
   "error": "Validation failed.",
   "details": {
-    "email": ["A user with this email address already exists."]
+    "patient": ["Invalid pk \"999999\" - object does not exist."]
   }
 }
 ```
 
 ---
 
-## Testing Instructions
+## Postman Collection
 
-Tests execute against PostgreSQL (configured in `DATABASES` in `config/settings.py`).
+Import both files from `postman/`:
+- [healthcare_backend.postman_collection.json](postman/healthcare_backend.postman_collection.json)
+- [healthcare_backend.postman_environment.json](postman/healthcare_backend.postman_environment.json)
 
-### Run Automated Tests Locally (against PostgreSQL)
+The collection includes pre-request unique synthetic generators, automatic JWT `access_token` / `refresh_token` capture, automatic `patient_id` / `doctor_id` / `mapping_id` capture, `pm.test(...)` status assertions across all 31 requests, and dedicated **Error & Security Scenarios** (`400`, `401`, `404`).
+
+Run via Newman against a running stack:
 
 ```bash
-# Using .env (e.g., local PostgreSQL on 5432)
-pytest -v
-
-# Or targeting the Docker Compose PostgreSQL container on port 5433
-DB_PORT=5433 pytest -v
+npx newman run postman/healthcare_backend.postman_collection.json \
+  -e postman/healthcare_backend.postman_environment.json
 ```
 
-### Run Linting, Formatting, System, and Schema Checks
+---
+
+## Testing & Verification Results
+
+### Run Automated Tests & Checks
 
 ```bash
+# Against Docker Compose PostgreSQL on host port 5433 (or local Postgres on 5432)
+DB_PORT=5433 pytest -v --cov=apps --cov=common --cov-report=term-missing
+
 ruff check .
 ruff format --check .
 python manage.py check
@@ -447,35 +380,34 @@ python manage.py makemigrations --check --dry-run
 python manage.py spectacular --validate --file /tmp/schema.yaml
 ```
 
+### Verified Results
+
+- **Pytest against PostgreSQL 16**: **63 passed**, **0 warnings** (`apps` + `common` coverage: **99%**, 526 statements, 7 missed).
+- **In-Container Pytest (`docker compose exec web pytest`)**: **63 passed**, **99% coverage**.
+- **Postman / Newman End-to-End Suite**: **31/31 requests passed**, **38/38 assertions passed**.
+- **Linting, Formatting & Dependencies**: `ruff check .` passed, `ruff format --check .` passed, `pip-audit -r requirements.txt` reported `No known vulnerabilities found`.
+
 ---
 
 ## Security Implementation
 
-- **Authentication by Default**: `IsAuthenticated` and `JWTAuthentication` are configured globally in `REST_FRAMEWORK`; only registration, login, token refresh, health check, and OpenAPI docs are public.
-- **Short-Lived JWTs & Clean Claims**: 15-minute access tokens, 7-day refresh tokens, `Bearer` prefix; JWT payloads contain no passwords, emails, or patient medical history.
-- **IDOR & BOLA Prevention**: Patient and mapping querysets are filtered by `created_by=request.user` / `patient__created_by=request.user`, reinforced by `IsOwner` and `IsMappingPatientOwner` object permissions. Ownership is checked before duplicate checks in `PatientDoctorMappingSerializer` so unauthorized users cannot probe existing assignments.
-- **Ownership Protection**: `created_by` is read-only in serializers and assigned strictly from `request.user` in `perform_create`.
-- **Password & Input Hardening**: Emails normalized lowercase, Django's 4 built-in password validators enforced on registration, `IntegrityError` handled cleanly as `400`, rate throttling enabled (`anon`, `user`, and `auth` scopes).
-- **Production HTTPS Hardening**: When `DEBUG=False`, `SECURE_SSL_REDIRECT`, secure cookies, HSTS, `X_FRAME_OPTIONS="DENY"`, and `SECURE_CONTENT_TYPE_NOSNIFF` are enabled by default (override `SECURE_SSL_REDIRECT=False` only for local HTTP container testing).
-- **Safe Logging**: Configured loggers avoid recording request bodies, JWT tokens, passwords, or medical history.
+- **Authentication & Password Handling**: `IsAuthenticated` and `JWTAuthentication` enabled globally; `trim_whitespace=False` enforced on registration and login password fields; lowercase email normalization; PBKDF2 hashing; Django password validators; inactive users and expired tokens rejected (`401`).
+- **IDOR & Existence Disclosure Prevention**: Patient and mapping querysets filter by `created_by=request.user` / `patient__created_by=request.user`, paired with `IsOwner` and `IsMappingPatientOwner` permissions. `OwnedPatientPrimaryKeyRelatedField` restricts writable `patient` IDs on `POST /api/mappings/` to owned patients so nonexistent and unowned patient IDs both return `400`.
+- **Ownership & Constraint Integrity**: `created_by` is read-only and populated solely from `request.user`. `PatientDoctorMapping` enforces `UniqueConstraint(fields=["patient", "doctor"])` inside `transaction.atomic()`, and `common/exceptions.py` inspects PostgreSQL SQLSTATE (`23505`, `23503`, `23502`, `23514`) safely without leaking raw SQL errors or PHI.
+- **Transport & Secrets Hardening**: Production mode (`DEBUG=False`) enforces `SECURE_SSL_REDIRECT`, secure HttpOnly SameSite cookies, HSTS, `X_FRAME_OPTIONS="DENY"`, `SECURE_CONTENT_TYPE_NOSNIFF`, opt-in `TRUST_PROXY_SSL_HEADER`, and startup secret checks.
 
 ---
 
-## Design Decisions and Trade-offs
+## Architectural Decisions & Trade-offs
 
-1. **Queryset Isolation (`404`) vs Existence Disclosure (`403`) on Owned Patient/Mapping Detail**:
-   Filtering patient and mapping detail querysets by `created_by=request.user` returns `404` when another user requests `/api/patients/{id}/` or `/api/mappings/{id}/`, preventing ID enumeration while `IsOwner` / `IsMappingPatientOwner` still enforces `403` at the object-permission layer. By contrast, `POST /api/mappings/` with another user's `patient` ID explicitly returns `403 Forbidden`, and non-creator updates to `/api/doctors/{id}/` return `403 Forbidden` because doctors are readable by all authenticated users.
-2. **Database-Level Constraints + Atomic Transactions**:
-   `PatientDoctorMapping` enforces uniqueness via `UniqueConstraint(fields=["patient", "doctor"])` and wraps creation in `transaction.atomic()`. `custom_exception_handler` safely catches `IntegrityError` under concurrent requests.
-3. **`Doctor.created_by` uses `on_delete=SET_NULL`**:
-   Because doctors are shared directory entities across users' patients, deleting a user does not cascade-delete doctors used by other users' patients; remaining records remain manageable by administrators.
-4. **Docker PostgreSQL Host Port Mapping (`5433` default)**:
-   Internal container communication uses standard `db:5432`, while host exposure defaults to `127.0.0.1:${DB_EXTERNAL_PORT:-5433}:5432` to prevent conflicts when PostgreSQL is already running locally on port `5432`.
+1. **Consistent `400` on `POST /api/mappings/` via `OwnedPatientPrimaryKeyRelatedField`**: Restricting the serializer field queryset prevents attackers from probing valid patient IDs (`400` vs `403` oracle) while keeping `404` on `/api/mappings/{patient_id}/` and `/api/patients/{id}/`.
+2. **Doctor Deletion Policy (`CASCADE` on `PatientDoctorMapping.doctor`, `SET_NULL` on `Doctor.created_by`)**: Deleting a doctor removes join rows across mapped patients without deleting any `Patient` records and keeps `DELETE /api/doctors/{id}/` functional without forcing cross-user unassignment. A clinical production system needing historical audit trails would replace hard deletes with soft deletion (`is_active`/`archived_at`).
+3. **Stateless Refresh Tokens (`ROTATE_REFRESH_TOKENS=False`)**: Preserves simple stateless JWT behavior (15-min access, 7-day refresh) without requiring a `token_blacklist` table or breaking multi-use refresh workflows; production deployments requiring immediate token revocation should enable `rest_framework_simplejwt.token_blacklist`, `ROTATE_REFRESH_TOKENS=True`, and a logout endpoint.
 
 ---
 
 ## Known Limitations
 
-- **Access Token Revocation**: SimpleJWT access tokens are stateless for their 15-minute lifetime (refresh token blacklisting / logout revocation is not enabled to keep the architecture minimal without extra token tables).
-- **In-Memory Throttling Backend**: Without a shared cache (e.g., Redis is intentionally omitted), DRF's default `LocMemCache` rate throttling is per worker process rather than shared across multiple Gunicorn workers.
-- **No Email Verification / Password Reset Flow**: Registration immediately activates accounts (`is_active=True`) using console mailer configuration.
+- **Stateless Token Revocation**: Access tokens remain valid for up to 15 minutes until expiry unless token blacklisting/rotation is enabled.
+- **Per-Process Rate Limiting**: DRF's default `LocMemCache` throttling tracks request counts per Gunicorn worker process rather than globally across workers (a shared cache such as Redis would be needed for multi-worker global rate limiting).
+- **No Email Verification or Password Reset**: Registered accounts become active immediately (`is_active=True`).

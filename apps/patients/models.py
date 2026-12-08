@@ -1,20 +1,7 @@
-import datetime
-
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils import timezone
 
-from common.validators import validate_phone_number
-
-
-def validate_date_of_birth(value: datetime.date) -> None:
-    """Reject future dates of birth and unrealistically distant dates."""
-    today = timezone.localdate()
-    if value > today:
-        raise ValidationError("Date of birth cannot be in the future.")
-    if value.year < today.year - 150:
-        raise ValidationError("Date of birth is outside a realistic human age range.")
+from common.validators import validate_date_of_birth, validate_phone_number
 
 
 class Patient(models.Model):

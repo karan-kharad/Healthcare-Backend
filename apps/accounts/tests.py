@@ -6,13 +6,21 @@ import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import IntegrityError
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.management import call_command
+from django.db import DatabaseError, IntegrityError
 from django.test import RequestFactory
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.tokens import AccessToken
 
-from common.exceptions import custom_page_not_found_view, custom_server_error_view
+from common.exceptions import (
+    custom_exception_handler,
+    custom_page_not_found_view,
+    custom_server_error_view,
+)
 
 User = get_user_model()
 
@@ -27,6 +35,7 @@ class TestUserManagerAndModel:
             password=raw_password,
         )
         assert user.email == "test.user@example.com"
+        assert str(user) == "test.user@example.com"
         assert user.password != raw_password
         assert user.check_password(raw_password)
         assert user.is_staff is False
@@ -83,6 +92,35 @@ class TestAuthenticationAPIs:
         assert user.password != payload["password"]
         assert user.check_password(payload["password"])
 
+    def test_register_and_login_preserve_password_whitespace(self, api_client):
+        spaced_password = "  SpacedPass@123  "
+        reg_resp = api_client.post(
+            reverse("accounts:register"),
+            {
+                "name": "Whitespace User",
+                "email": "whitespace@example.com",
+                "password": spaced_password,
+            },
+            format="json",
+        )
+        assert reg_resp.status_code == status.HTTP_201_CREATED
+
+        login_url = reverse("accounts:login")
+        exact_login = api_client.post(
+            login_url,
+            {"email": "whitespace@example.com", "password": spaced_password},
+            format="json",
+        )
+        assert exact_login.status_code == status.HTTP_200_OK
+        assert "access" in exact_login.data
+
+        trimmed_login = api_client.post(
+            login_url,
+            {"email": "whitespace@example.com", "password": spaced_password.strip()},
+            format="json",
+        )
+        assert trimmed_login.status_code == status.HTTP_401_UNAUTHORIZED
+
     def test_register_duplicate_email_case_insensitive_rejected(self, api_client, user_one):
         url = reverse("accounts:register")
         response = api_client.post(
@@ -100,7 +138,13 @@ class TestAuthenticationAPIs:
 
     def test_register_handles_concurrent_integrity_error_cleanly(self, api_client):
         url = reverse("accounts:register")
-        with patch.object(User.objects, "create_user", side_effect=IntegrityError("duplicate")):
+
+        class FakePGError(Exception):
+            sqlstate = "23505"
+
+        db_exc = IntegrityError("duplicate key")
+        db_exc.__cause__ = FakePGError()
+        with patch.object(User.objects, "create_user", side_effect=db_exc):
             response = api_client.post(
                 url,
                 {
@@ -113,6 +157,7 @@ class TestAuthenticationAPIs:
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["success"] is False
+        assert response.data["error"] == "Duplicate resource conflict."
         assert "IntegrityError" not in str(response.data)
 
     def test_register_invalid_email_rejected(self, api_client):
@@ -190,14 +235,29 @@ class TestAuthenticationAPIs:
         )
         assert bad_pw.status_code == status.HTTP_401_UNAUTHORIZED
 
+        token = str(AccessToken.for_user(user_one))
         user_one.is_active = False
         user_one.save(update_fields=["is_active"])
-        inactive_resp = api_client.post(
+
+        inactive_login = api_client.post(
             url,
             {"email": user_one.email, "password": "StrongPassword@123"},
             format="json",
         )
-        assert inactive_resp.status_code == status.HTTP_401_UNAUTHORIZED
+        assert inactive_login.status_code == status.HTTP_401_UNAUTHORIZED
+
+        api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        inactive_api = api_client.get(reverse("patients:patient-list"))
+        assert inactive_api.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_expired_access_token_rejected(self, api_client, user_one):
+        token = AccessToken.for_user(user_one)
+        token.set_exp(lifetime=-timedelta(minutes=1))
+        api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+        response = api_client.get(reverse("patients:patient-list"))
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+        assert response.data["success"] is False
 
     def test_refresh_token_validation(self, api_client, user_one):
         login_resp = api_client.post(
@@ -243,16 +303,29 @@ class TestAuthenticationAPIs:
         assert response.data["success"] is False
 
     def test_public_docs_and_health_endpoints_accessible(self, api_client):
-        assert api_client.get(reverse("health-check")).status_code == status.HTTP_200_OK
+        health = api_client.get(reverse("health-check"))
+        assert health.status_code == status.HTTP_200_OK
+        assert health.data == {"status": "ok", "database": "ok"}
+
         assert api_client.get(reverse("schema")).status_code == status.HTTP_200_OK
         assert api_client.get(reverse("swagger-ui")).status_code == status.HTTP_200_OK
         assert api_client.get(reverse("redoc")).status_code == status.HTTP_200_OK
+
+    def test_health_check_returns_503_when_postgres_unavailable(self, api_client):
+        with patch("config.urls.connections") as mock_connections:
+            mock_connections.__getitem__.return_value.cursor.side_effect = DatabaseError("down")
+            response = api_client.get(reverse("health-check"))
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert response.data == {"status": "degraded", "database": "unavailable"}
+
+    def test_migrations_consistent_no_pending_changes(self):
+        call_command("makemigrations", check=True, dry_run=True)
 
     def test_throttling_returns_429_when_limit_exceeded(self, api_client, settings):
         cache.clear()
         url = reverse("accounts:login")
         with patch.dict(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], {"auth": "2/minute"}):
-            # ScopedRateThrottle caches rate at class/instance init, so patch get_rate safely
             with patch.object(ScopedRateThrottle, "get_rate", return_value="2/minute"):
                 r1 = api_client.post(url, {"email": "a@b.com", "password": "bad"}, format="json")
                 r2 = api_client.post(url, {"email": "a@b.com", "password": "bad"}, format="json")
@@ -262,6 +335,55 @@ class TestAuthenticationAPIs:
         assert r2.status_code == status.HTTP_401_UNAUTHORIZED
         assert r3.status_code == status.HTTP_429_TOO_MANY_REQUESTS
         assert r3.data["success"] is False
+
+    def test_exception_handler_formats_errors_and_sqlstates_safely(self, settings):
+        settings.DEBUG = False
+        factory = RequestFactory()
+        request = factory.get("/api/test/")
+        ctx = {"request": request}
+
+        # Django ValidationError conversion
+        django_err = custom_exception_handler(DjangoValidationError(["Invalid value."]), ctx)
+        assert django_err.status_code == status.HTTP_400_BAD_REQUEST
+        assert django_err.data["success"] is False
+
+        # Non-dict APIException (list/string detail)
+        class StringAPIException(APIException):
+            status_code = status.HTTP_400_BAD_REQUEST
+            default_detail = "Plain failure."
+
+        str_resp = custom_exception_handler(StringAPIException("Plain failure."), ctx)
+        assert str_resp.status_code == status.HTTP_400_BAD_REQUEST
+
+        class FakePGError(Exception):
+            def __init__(self, sqlstate: str) -> None:
+                self.sqlstate = sqlstate
+
+        # Classified PostgreSQL IntegrityErrors
+        for sqlstate, expected_title in [
+            ("23505", "Duplicate resource conflict."),
+            ("23503", "Invalid resource reference."),
+            ("23502", "Missing required field."),
+            ("23514", "Data constraint violation."),
+        ]:
+            err = IntegrityError("raw sql value secret")
+            err.__cause__ = FakePGError(sqlstate)
+            resp = custom_exception_handler(err, ctx)
+            assert resp.status_code == status.HTTP_400_BAD_REQUEST
+            assert resp.data["error"] == expected_title
+            assert "secret" not in str(resp.data)
+
+        # Unclassified IntegrityError returns 500 without leaking raw cause
+        unknown_integrity = IntegrityError("internal schema detail")
+        unknown_integrity.__cause__ = FakePGError("42P01")
+        resp_500_db = custom_exception_handler(unknown_integrity, ctx)
+        assert resp_500_db.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert "internal schema detail" not in str(resp_500_db.data)
+
+        # Unhandled exception returns 500 in non-DEBUG mode
+        resp_500 = custom_exception_handler(RuntimeError("boom"), ctx)
+        assert resp_500.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert "boom" not in str(resp_500.data)
 
     def test_json_error_handlers_for_404_and_500(self):
         factory = RequestFactory()

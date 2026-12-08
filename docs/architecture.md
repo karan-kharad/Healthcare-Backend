@@ -30,13 +30,15 @@ flowchart LR
 | Doctors | `GET /api/doctors/`, `GET /api/doctors/{id}/` | `401` | Allowed | Allowed | Allowed |
 | Doctors | `POST /api/doctors/` | `401` | Allowed | Allowed | Allowed |
 | Doctors | `PUT/PATCH/DELETE /api/doctors/{id}/` | `401` | `403` | Allowed | Allowed |
-| Mappings | `POST /api/mappings/` | `401` | `403` (patient not owned) | Allowed | `403` unless patient owner |
+| Mappings | `POST /api/mappings/` | `401` | `400` (field queryset restricts to owned patients) | Allowed | `400` unless patient owner |
 | Mappings | `GET /api/mappings/` | `401` | Own patient mappings only | Allowed | Own patient mappings only |
 | Mappings | `GET /api/mappings/{patient_id}/` | `401` | `404` (queryset isolation) | Allowed | `404` unless patient owner |
+| Mappings | `GET /api/mappings/patient/{patient_id}/` | `401` | `404` (queryset isolation) | Allowed | `404` unless patient owner |
 | Mappings | `DELETE /api/mappings/{id}/` | `401` | `404` (queryset isolation) | Allowed | `404` unless patient owner |
 
-## Query Optimization Strategy
+## Query Optimization & Deletion Policy
 
 - `PatientViewSet`, `DoctorViewSet`, and `MappingListCreateView` use `select_related(...)` to fetch foreign key relations in a single SQL `JOIN`.
-- `MappingDetailView.get` and `MappingByPatientView.get` fetch the owned `Patient` and join `Doctor` via `select_related("doctor")` in bounded constant queries (`O(1)` queries regardless of number of doctors).
-- Database indexes exist on `(created_by, created_at)` for `Patient`, `(specialization)` and `(name)` for `Doctor`, and `(patient, assigned_at)` plus a unique `(patient, doctor)` constraint for `PatientDoctorMapping`.
+- `MappingDetailView.get` and `MappingByPatientView.get` fetch the owned `Patient` and join `Doctor` via `select_related("doctor")` in bounded constant queries (`O(1)` queries regardless of the number of doctors).
+- Database indexes exist on `(created_by, created_at)` for `Patient`, `specialization` (`doctor_specialization_idx`) and `name` (`doctor_name_idx`) for `Doctor`, and `(patient, assigned_at)` plus `UniqueConstraint(fields=["patient", "doctor"])` for `PatientDoctorMapping`.
+- `PatientDoctorMapping.doctor` uses `on_delete=models.CASCADE` so `DELETE /api/doctors/{id}/` cleanly removes assignment rows while keeping all `Patient` records intact across users.

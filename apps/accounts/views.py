@@ -6,6 +6,8 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.accounts.serializers import (
     CustomTokenObtainPairSerializer,
+    TokenPairResponseSerializer,
+    TokenRefreshResponseSerializer,
     UserRegistrationSerializer,
 )
 
@@ -55,7 +57,7 @@ class RegisterView(generics.CreateAPIView):
         )
     ],
     responses={
-        status.HTTP_200_OK: OpenApiResponse(description="JWT access and refresh tokens returned."),
+        status.HTTP_200_OK: TokenPairResponseSerializer,
         status.HTTP_400_BAD_REQUEST: OpenApiResponse(description="Missing required fields."),
         status.HTTP_401_UNAUTHORIZED: OpenApiResponse(description="Invalid credentials."),
         status.HTTP_429_TOO_MANY_REQUESTS: OpenApiResponse(description="Rate limit exceeded."),
@@ -75,7 +77,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
     summary="Refresh JWT access token",
     description="Exchanges a valid refresh token for a new access token.",
     responses={
-        status.HTTP_200_OK: OpenApiResponse(description="New access token returned."),
+        status.HTTP_200_OK: TokenRefreshResponseSerializer,
         status.HTTP_400_BAD_REQUEST: OpenApiResponse(description="Missing refresh token."),
         status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
             description="Invalid or expired refresh token."

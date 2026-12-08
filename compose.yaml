@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-healthcare_db}
       POSTGRES_USER: ${DB_USER:-healthcare_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-healthcare_password}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env or environment}
     ports:
       - "127.0.0.1:${DB_EXTERNAL_PORT:-5433}:5432"
     volumes:
@@ -27,12 +27,12 @@ services:
       - path: .env
         required: false
     environment:
-      SECRET_KEY: ${SECRET_KEY:-local-docker-dev-secret-key-change-in-production-env}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in .env or environment}
       DEBUG: ${DEBUG:-False}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       DB_NAME: ${DB_NAME:-healthcare_db}
       DB_USER: ${DB_USER:-healthcare_user}
-      DB_PASSWORD: ${DB_PASSWORD:-healthcare_password}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env or environment}
       DB_HOST: db
       DB_PORT: 5432
       SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}

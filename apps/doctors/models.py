@@ -17,7 +17,7 @@ class Doctor(models.Model):
     name = models.CharField(max_length=150)
     email = models.EmailField(unique=True)
     phone = models.CharField(max_length=20, validators=[validate_phone_number])
-    specialization = models.CharField(max_length=120, db_index=True)
+    specialization = models.CharField(max_length=120)
     experience_years = models.PositiveIntegerField(validators=[MinValueValidator(0)])
     hospital = models.CharField(max_length=200)
     created_at = models.DateTimeField(auto_now_add=True)

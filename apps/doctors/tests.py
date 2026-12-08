@@ -1,8 +1,12 @@
+from datetime import date
+
 import pytest
 from django.urls import reverse
 from rest_framework import status
 
 from apps.doctors.models import Doctor
+from apps.mappings.models import PatientDoctorMapping
+from apps.patients.models import Patient
 
 
 @pytest.mark.django_db
@@ -99,6 +103,38 @@ class TestDoctorAPIs:
         assert del_resp.status_code == status.HTTP_204_NO_CONTENT
         assert not Doctor.objects.filter(pk=doctor.id).exists()
 
+    def test_delete_doctor_with_multi_user_patient_mappings_cascades_safely(
+        self, auth_client_one, user_one, user_two
+    ):
+        doctor = Doctor.objects.create(created_by=user_one, **self._doctor_payload())
+        patient_one = Patient.objects.create(
+            created_by=user_one,
+            name="Alice Patient",
+            date_of_birth=date(1990, 1, 1),
+            gender=Patient.Gender.FEMALE,
+            phone="+1-555-100-0001",
+            address="100 Main St",
+        )
+        patient_two = Patient.objects.create(
+            created_by=user_two,
+            name="Bob Patient",
+            date_of_birth=date(1988, 2, 2),
+            gender=Patient.Gender.MALE,
+            phone="+1-555-100-0002",
+            address="200 Main St",
+        )
+        PatientDoctorMapping.objects.create(patient=patient_one, doctor=doctor)
+        PatientDoctorMapping.objects.create(patient=patient_two, doctor=doctor)
+
+        del_resp = auth_client_one.delete(
+            reverse("doctors:doctor-detail", kwargs={"pk": doctor.id})
+        )
+        assert del_resp.status_code == status.HTTP_204_NO_CONTENT
+        assert not Doctor.objects.filter(pk=doctor.id).exists()
+        assert PatientDoctorMapping.objects.filter(doctor_id=doctor.id).count() == 0
+        assert Patient.objects.filter(pk=patient_one.id).exists()
+        assert Patient.objects.filter(pk=patient_two.id).exists()
+
     def test_non_creator_non_admin_cannot_modify_or_delete_doctor(self, auth_client_two, user_one):
         doctor = Doctor.objects.create(created_by=user_one, **self._doctor_payload())
         detail_url = reverse("doctors:doctor-detail", kwargs={"pk": doctor.id})
@@ -120,6 +156,7 @@ class TestDoctorAPIs:
             ({"email": "bad-email"}, "email"),
             ({"phone": "abc123"}, "phone"),
             ({"experience_years": -1}, "experience_years"),
+            ({"experience_years": 81}, "experience_years"),
             ({"name": "  "}, "name"),
             ({"specialization": ""}, "specialization"),
             ({"hospital": "   "}, "hospital"),
@@ -143,3 +180,20 @@ class TestDoctorAPIs:
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "email" in response.data["details"]
+
+    def test_doctor_list_query_count_bounded(
+        self, auth_client_one, user_one, django_assert_num_queries
+    ):
+        for idx in range(5):
+            Doctor.objects.create(
+                created_by=user_one,
+                **self._doctor_payload(
+                    name=f"Dr. Test {idx}",
+                    email=f"doc{idx}@hospital.org",
+                ),
+            )
+
+        with django_assert_num_queries(3):
+            response = auth_client_one.get(reverse("doctors:doctor-list"))
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["count"] == 5

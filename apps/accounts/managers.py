@@ -11,7 +11,7 @@ class UserManager(BaseUserManager):
         if not email or not isinstance(email, str) or not email.strip():
             raise ValueError("Email address is required.")
 
-        normalized_email = self.normalize_email(email).strip().lower()
+        normalized_email = self.normalize_email(email.strip()).lower()
         extra_fields.setdefault("is_staff", False)
         extra_fields.setdefault("is_superuser", False)
         extra_fields.setdefault("is_active", True)

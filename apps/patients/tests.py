@@ -1,11 +1,13 @@
 from datetime import date, timedelta
 
 import pytest
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.urls import reverse
 from rest_framework import status
 
 from apps.patients.models import Patient
 from common.permissions import IsOwner
+from common.validators import validate_phone_number
 
 
 @pytest.mark.django_db
@@ -35,19 +37,41 @@ class TestPatientAPIs:
 
         patient = Patient.objects.get(pk=response.data["id"])
         assert patient.created_by_id == user_one.id
+        assert "Jane Doe" in str(patient)
 
-    def test_list_owned_patients_is_isolated_and_paginated(
-        self, auth_client_one, user_one, user_two
-    ):
-        Patient.objects.create(created_by=user_one, **self._patient_payload(name="Owned One"))
-        Patient.objects.create(created_by=user_one, **self._patient_payload(name="Owned Two"))
-        Patient.objects.create(created_by=user_two, **self._patient_payload(name="Other User"))
+    def test_list_search_filter_and_pagination_isolation(self, auth_client_one, user_one, user_two):
+        for idx in range(3):
+            Patient.objects.create(
+                created_by=user_one,
+                **self._patient_payload(name=f"Alice Patient {idx}"),
+            )
+        for idx in range(5):
+            Patient.objects.create(
+                created_by=user_two,
+                **self._patient_payload(
+                    name=f"Bob SecretTarget {idx}",
+                    phone=f"+1-555-999-000{idx}",
+                ),
+            )
 
-        response = auth_client_one.get(reverse("patients:patient-list"))
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["count"] == 2
-        names = {item["name"] for item in response.data["results"]}
-        assert names == {"Owned One", "Owned Two"}
+        list_url = reverse("patients:patient-list")
+
+        page1 = auth_client_one.get(list_url, {"page": 1, "page_size": 2})
+        assert page1.status_code == status.HTTP_200_OK
+        assert page1.data["count"] == 3
+        assert len(page1.data["results"]) == 2
+        assert all(item["created_by"] == user_one.id for item in page1.data["results"])
+
+        page2 = auth_client_one.get(list_url, {"page": 2, "page_size": 2})
+        assert page2.status_code == status.HTTP_200_OK
+        assert page2.data["count"] == 3
+        assert len(page2.data["results"]) == 1
+
+        # User one cannot discover user two's patients through search
+        search_resp = auth_client_one.get(list_url, {"search": "SecretTarget"})
+        assert search_resp.status_code == status.HTTP_200_OK
+        assert search_resp.data["count"] == 0
+        assert search_resp.data["results"] == []
 
     def test_retrieve_update_delete_owned_patient(self, auth_client_one, user_one, user_two):
         patient = Patient.objects.create(created_by=user_one, **self._patient_payload())
@@ -127,6 +151,10 @@ class TestPatientAPIs:
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert expected_field in response.data["details"]
+
+    def test_phone_validator_rejects_non_string(self):
+        with pytest.raises(DjangoValidationError, match="must be a string"):
+            validate_phone_number(1234567890)  # type: ignore[arg-type]
 
     def test_patient_list_query_count_bounded(
         self, auth_client_one, user_one, django_assert_num_queries

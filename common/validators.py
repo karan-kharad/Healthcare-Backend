@@ -1,6 +1,8 @@
+import datetime
 import re
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 PHONE_CHARACTER_PATTERN = re.compile(r"^\+?[0-9\s\-\(\)]+$")
 
@@ -25,3 +27,13 @@ def validate_phone_number(value: str) -> str:
         raise ValidationError("Phone number must contain between 7 and 15 digits.")
 
     return cleaned
+
+
+def validate_date_of_birth(value: datetime.date) -> datetime.date:
+    """Reject future dates of birth and unrealistically distant dates (> 150 years ago)."""
+    today = timezone.localdate()
+    if value > today:
+        raise ValidationError("Date of birth cannot be in the future.")
+    if value.year < today.year - 150:
+        raise ValidationError("Date of birth is outside a realistic human age range.")
+    return value

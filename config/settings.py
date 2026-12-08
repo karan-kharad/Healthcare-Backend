@@ -2,10 +2,12 @@
 Django settings for the healthcare backend project.
 """
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -17,9 +19,46 @@ ENV_FILE = BASE_DIR / ".env"
 if ENV_FILE.exists():
     environ.Env.read_env(ENV_FILE)
 
+RUNNING_TESTS = "pytest" in sys.modules or "test" in sys.argv
+RUNNING_COLLECTSTATIC = "collectstatic" in sys.argv
+
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env.bool("DEBUG", default=False)
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+
+if RUNNING_TESTS and len(SECRET_KEY.encode("utf-8")) < 32:
+    # Ensure test JWT signing uses an RFC 7518-compliant >= 32-byte key.
+    SECRET_KEY = "pytest-ephemeral-signing-key-at-least-32-bytes-long"
+
+INSECURE_SECRET_MARKERS = (
+    "django-insecure-",
+    "replace_with_",
+    "replace-with-",
+    "collectstatic",
+    "change-in-production",
+    "local-docker-dev",
+)
+INSECURE_DB_PASSWORDS = {
+    "",
+    "password",
+    "postgres",
+    "healthcare_password",
+    "your_secure_password",
+    "replace-with-strong-db-password",
+}
+
+if not DEBUG and not RUNNING_TESTS and not RUNNING_COLLECTSTATIC:
+    if len(SECRET_KEY.encode("utf-8")) < 32 or any(
+        marker in SECRET_KEY.lower() for marker in INSECURE_SECRET_MARKERS
+    ):
+        raise ImproperlyConfigured(
+            "Production startup blocked: SECRET_KEY must be at least 32 bytes and not a "
+            "development or placeholder value."
+        )
+    if "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            "Production startup blocked: wildcard '*' is not allowed in ALLOWED_HOSTS."
+        )
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -69,12 +108,23 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
+DB_PASSWORD = env("DB_PASSWORD")
+if (
+    not DEBUG
+    and not RUNNING_TESTS
+    and not RUNNING_COLLECTSTATIC
+    and DB_PASSWORD in INSECURE_DB_PASSWORDS
+):
+    raise ImproperlyConfigured(
+        "Production startup blocked: DB_PASSWORD cannot be empty or a placeholder value."
+    )
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": env("DB_NAME"),
         "USER": env("DB_USER"),
-        "PASSWORD": env("DB_PASSWORD"),
+        "PASSWORD": DB_PASSWORD,
         "HOST": env("DB_HOST"),
         "PORT": env("DB_PORT", default="5432"),
         "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=60),
@@ -161,6 +211,13 @@ SPECTACULAR_SETTINGS = {
         "### Pagination\n"
         "Collection endpoints return paginated responses with `count`, `next`, "
         "`previous`, and `results` (default `page_size=10`, max `100`).\n\n"
+        "### Authorization & Isolation\n"
+        "- Patients are strictly isolated to their creator (`404` on inaccessible IDs).\n"
+        "- Doctors can be viewed by any authenticated user and created by any authenticated "
+        "user; `PUT`/`PATCH`/`DELETE` require the creator or an administrator (`403`).\n"
+        "- Mappings restrict `patient` selection and lookup to patients owned by the "
+        "authenticated user; nonexistent or unowned `patient` IDs return `400` on `POST` "
+        "and `404` on `GET`/`DELETE` to prevent existence disclosure.\n\n"
         "### Mapping Detail Endpoint Behavior\n"
         "`/api/mappings/{id}/` uses `patient_id` for `GET` (listing assigned doctors) "
         "and `mapping_id` for `DELETE` (removing an assignment). For clarity, "
@@ -177,17 +234,23 @@ SPECTACULAR_SETTINGS = {
 }
 
 # Production security hardening (enabled when DEBUG=False)
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+X_FRAME_OPTIONS = "DENY"
+
 if not DEBUG:
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    if env.bool("TRUST_PROXY_SSL_HEADER", default=False):
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
     SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=True)
     CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=True)
     SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
-    SECURE_CONTENT_TYPE_NOSNIFF = True
-    SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
-    X_FRAME_OPTIONS = "DENY"
 
 LOGGING = {
     "version": 1,
@@ -214,6 +277,11 @@ LOGGING = {
             "propagate": False,
         },
         "apps": {
+            "handlers": ["console"],
+            "level": env("APP_LOG_LEVEL", default="INFO"),
+            "propagate": False,
+        },
+        "common": {
             "handlers": ["console"],
             "level": env("APP_LOG_LEVEL", default="INFO"),
             "propagate": False,

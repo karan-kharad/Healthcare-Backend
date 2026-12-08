@@ -61,7 +61,8 @@ def _get_patient_assigned_doctors_response(patient_id: int, user) -> Response:
         summary="Assign a doctor to a patient",
         description=(
             "Creates a patient-doctor assignment. Users can only assign doctors to patients "
-            "they own, and duplicate assignments are rejected."
+            "they own; nonexistent or inaccessible patient IDs return `400` consistently to "
+            "prevent patient existence disclosure, and duplicate assignments are rejected."
         ),
         examples=[
             OpenApiExample(
@@ -73,11 +74,11 @@ def _get_patient_assigned_doctors_response(patient_id: int, user) -> Response:
         responses={
             status.HTTP_201_CREATED: PatientDoctorMappingSerializer,
             status.HTTP_400_BAD_REQUEST: OpenApiResponse(
-                description="Invalid foreign key or duplicate mapping."
+                description=(
+                    "Invalid or inaccessible patient/doctor reference, or duplicate mapping."
+                )
             ),
-            status.HTTP_403_FORBIDDEN: OpenApiResponse(
-                description="Patient is owned by another user."
-            ),
+            status.HTTP_401_UNAUTHORIZED: OpenApiResponse(description="Authentication required."),
         },
     ),
 )
